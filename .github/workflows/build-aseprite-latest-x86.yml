@@ -1,5 +1,5 @@
 name: Build Aseprite latest (x86 / 32-bit)
-
+ 
 on:
   workflow_dispatch:
     inputs:
@@ -9,7 +9,7 @@ on:
       skia_branch:
         description: "Rama de Skia (mira INSTALL.md del tag: m124 o m102)"
         default: "aseprite-m124"
-
+ 
 jobs:
   build:
     runs-on: windows-2022
@@ -28,22 +28,29 @@ jobs:
           fi
           echo "TAG=$TAG" >> "$GITHUB_ENV"
           echo "Compilando $TAG"
-
+ 
       - name: Clonar Aseprite
         run: git clone --recursive --depth 1 --branch "$TAG" https://github.com/aseprite/aseprite.git
-
+ 
       - name: Entorno MSVC x86
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x86
-
+ 
       - name: Cache de Skia x86
         id: skia-cache
         uses: actions/cache@v4
         with:
           path: skia
           key: skia-x86-${{ inputs.skia_branch }}-v1
-
+ 
+      - name: Instalar LLVM 18.1.8
+        if: steps.skia-cache.outputs.cache-hit != 'true'
+        run: |
+          choco uninstall llvm -y --no-progress || true
+          choco install llvm --version=18.1.8 --allow-downgrade -y --no-progress
+          ls "/c/Program Files/LLVM/lib/clang"
+ 
       - name: Compilar Skia x86
         if: steps.skia-cache.outputs.cache-hit != 'true'
         run: |
@@ -52,9 +59,9 @@ jobs:
           python tools/git-sync-deps
           python bin/fetch-gn
           CLANGVER=$(ls "/c/Program Files/LLVM/lib/clang" | sort -V | tail -1)
-          bin/gn gen out/Release-x86 --args='is_debug=false is_official_build=true skia_use_system_expat=false skia_use_system_icu=false skia_use_system_libjpeg_turbo=false skia_use_system_libpng=false skia_use_system_libwebp=false skia_use_system_zlib=false skia_use_sfntly=false skia_enable_skottie=false skia_use_freetype=true skia_use_harfbuzz=true skia_pdf_subset_harfbuzz=true skia_use_system_freetype2=false skia_use_system_harfbuzz=false target_cpu="x86" clang_win="C:\\Program Files\\LLVM" clang_win_version="'"$CLANGVER"'" extra_cflags=["-DSK_FORCE_RASTER_PIPELINE_BLITTER","/MT"]'
+          bin/gn gen out/Release-x86 --args='is_debug=false is_official_build=true skia_use_system_expat=false skia_use_system_icu=false skia_use_system_libjpeg_turbo=false skia_use_system_libpng=false skia_use_system_libwebp=false skia_use_system_zlib=false skia_use_sfntly=false skia_enable_skottie=false skia_use_freetype=true skia_use_harfbuzz=true skia_pdf_subset_harfbuzz=true skia_use_system_freetype2=false skia_use_system_harfbuzz=false target_cpu="x86" clang_win="C:\\Program Files\\LLVM" extra_cflags=["-DSK_FORCE_RASTER_PIPELINE_BLITTER","/MT"]'
           ninja -C out/Release-x86 skia modules
-
+ 
       - name: Configurar Aseprite
         working-directory: aseprite
         run: |
@@ -68,18 +75,19 @@ jobs:
             -DSKIA_DIR="$SKIA" \
             -DSKIA_LIBRARY_DIR="$SKIA/out/Release-x86" \
             -DSKIA_LIBRARY="$SKIA/out/Release-x86/skia.lib"
-
+ 
       - name: Compilar Aseprite
         working-directory: aseprite
         run: ninja -C build aseprite
-
+ 
       - name: Empaquetar
         run: |
           mkdir out
           cp aseprite/build/bin/aseprite.exe out/
           cp -r aseprite/build/bin/data out/data
-
+ 
       - uses: actions/upload-artifact@v4
         with:
           name: aseprite-${{ env.TAG }}-x86
           path: out
+ 
